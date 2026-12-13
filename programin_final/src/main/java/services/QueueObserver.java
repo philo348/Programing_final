@@ -1,7 +1,7 @@
 
-package reception;
+package services;
 
-
+import appointments.*;
 import java.util.List;
 
 public interface QueueObserver {

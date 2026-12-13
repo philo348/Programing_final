@@ -1,4 +1,4 @@
-package reception;
+package appointments;
 
 import java.io.Serializable;
 

@@ -1,24 +1,27 @@
 
-package reception;
+package appointments;
 
 
 
 import java.io.Serializable;
 
-public class InProgressState implements AppointmentStatus, Serializable {
+
+public class CheckedInState implements AppointmentStatus, Serializable {
     private static final long serialVersionUID = 1L;
 
     @Override
-    public String getStatusName() { return "IN_PROGRESS"; }
-
-    @Override
-    public void checkIn(Appointment appointment) {
-        throw new IllegalStateException("Consultation is already in progress.");
+    public String getStatusName() {
+        return "CHECKED_IN";
     }
 
     @Override
+    public void checkIn(Appointment appointment) {
+        throw new IllegalStateException("Patient is already checked in.");
+    }
+    
+    @Override
     public void startConsultation(Appointment appointment) {
-        throw new IllegalStateException("Consultation is already in progress.");
+        appointment.setState(new InProgressState());
     }
 
     @Override
@@ -28,11 +31,11 @@ public class InProgressState implements AppointmentStatus, Serializable {
 
     @Override
     public void cancel(Appointment appointment) {
-        throw new IllegalStateException("Cannot cancel a consultation that is already in progress.");
+        appointment.setState(new CancelledState());
     }
-
+    
     @Override
     public void markNoShow(Appointment appointment) {
-        throw new IllegalStateException("Cannot mark an in-progress consultation as NO_SHOW.");
+        throw new IllegalStateException("Cannot mark an already checked-in patient as NO_SHOW.");
     }
 }
