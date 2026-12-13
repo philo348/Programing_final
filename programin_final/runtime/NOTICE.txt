@@ -1,0 +1,9 @@
+OpenJFX 21.0.5, Windows x64. Original Maven artifacts, renamed for local module-path use.
+Copyright Oracle and/or its affiliates and OpenJFX contributors.
+See LICENSE (GPL version 2 with Classpath Exception) and ASSEMBLY_EXCEPTION.
+Source archive https://download2.gluonhq.com/openjfx/21.0.5/openjfx-21.0.5_src.zip
+Upstream https://github.com/openjdk/jfx21u
+Binaries https://repo.maven.apache.org/maven2/org/openjfx/
+4e9de66524a39fa59ee2cd4952270900bc9fe495b28477435efa08144de1d206  win/javafx-base.jar
+c689de189abaa839eaf628d4b34aa176f6661e0d62ca918cb4af7544172e6a60  win/javafx-controls.jar
+0c5ce5a4f27be1d0c898c29fae86356f5ccf78401cc6bd243fc146f4a61dff74  win/javafx-graphics.jar

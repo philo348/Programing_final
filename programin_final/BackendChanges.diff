@@ -1,0 +1,1210 @@
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/billing/Invoice.java ship/Hospital/src/billing/Invoice.java
+--- latest/Hospital/src/billing/Invoice.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/billing/Invoice.java	2026-12-13 20:54:55.641430215 +0200
+@@ -138,7 +138,9 @@
+         } else if (calculated > subtotal) {
+             calculated = subtotal;
+         }
+-        this.discount = calculated;
++        // Keep percentage and insurance discounts payable in whole piastres.
++        this.discount = Math.min(subtotal, java.math.BigDecimal.valueOf(calculated)
++                .setScale(2, java.math.RoundingMode.HALF_UP).doubleValue());
+     }
+ 
+     private void updateStatus() {
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/departments/Department.java ship/Hospital/src/hospital/departments/Department.java
+--- latest/Hospital/src/hospital/departments/Department.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/departments/Department.java	2026-12-13 20:43:38.156203061 +0200
+@@ -13,7 +13,14 @@
+ 
+     private final List<DepartmentComponent> children;
+ 
+-    public Department(String name) {
++    private final java.util.UUID id;
++
++    public java.util.UUID getId() { return id; }
++
++    public Department(String name) { this(java.util.UUID.randomUUID(), name); }
++
++    public Department(java.util.UUID id, String name) {
++        this.id = java.util.Objects.requireNonNull(id);
+ 
+         if (name == null || name.isBlank()) {
+             throw new IllegalArgumentException(
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/departments/DepartmentComponent.java ship/Hospital/src/hospital/departments/DepartmentComponent.java
+--- latest/Hospital/src/hospital/departments/DepartmentComponent.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/departments/DepartmentComponent.java	2026-12-13 20:43:38.102573787 +0200
+@@ -4,6 +4,7 @@
+ import java.util.List;
+ 
+ public interface DepartmentComponent {
++    java.util.UUID getId();
+     List<Doctor> getDirectDoctors();
+     String getName();
+ 
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/departments/SubDepartment.java ship/Hospital/src/hospital/departments/SubDepartment.java
+--- latest/Hospital/src/hospital/departments/SubDepartment.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/departments/SubDepartment.java	2026-12-13 20:43:38.156364686 +0200
+@@ -9,7 +9,14 @@
+     private final String name;
+     private final List<Doctor> doctors;
+ 
+-    public SubDepartment(String name) {
++    private final java.util.UUID id;
++
++    public java.util.UUID getId() { return id; }
++
++    public SubDepartment(String name) { this(java.util.UUID.randomUUID(), name); }
++
++    public SubDepartment(java.util.UUID id, String name) {
++        this.id = java.util.Objects.requireNonNull(id);
+ 
+         if (name == null || name.isBlank()) {
+             throw new IllegalArgumentException(
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/patients/Patient.java ship/Hospital/src/hospital/patients/Patient.java
+--- latest/Hospital/src/hospital/patients/Patient.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/patients/Patient.java	2026-12-13 20:43:38.098920405 +0200
+@@ -39,7 +39,7 @@
+     }
+ 
+     public void updateDetails(PatientDetails updated) throws IOException {
+-        history.updateDetails(updated);
++        history.updatePatientDetails(updated);
+         this.details = updated;
+     }
+ 
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/patients/Visit.java ship/Hospital/src/hospital/patients/Visit.java
+--- latest/Hospital/src/hospital/patients/Visit.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/patients/Visit.java	2026-12-13 20:43:38.095455749 +0200
+@@ -2,48 +2,25 @@
+ 
+ import java.time.LocalDate;
+ 
+-public record Visit(
+-
+-    LocalDate appointmentDate,
+-    int doctorId,
+-    String doctorName,
+-    String symptoms,
+-    String vitalSigns,
+-    String diagnosis,
+-    String notes,
+-    String testsDone,
+-    String prescription
+-
+-) {
++// Only legacy records may omit both doctor fields. HistoryFile.append requires both.
++public record Visit(LocalDate appointmentDate, Integer doctorId, String doctorName,
++                    String symptoms, String vitalSigns, String diagnosis,
++                    String notes, String testsDone, String prescription) {
+     public Visit {
+-        if (appointmentDate == null || appointmentDate.isAfter(LocalDate.now())) {
+-            throw new IllegalArgumentException("A completed visit needs a valid past or current date.");
+-        }
+-        // Keep each field on one line in the patient's text file.
++        if (appointmentDate == null || appointmentDate.isAfter(LocalDate.now()))
++            throw new IllegalArgumentException("Invalid visit date");
++        doctorName = clean(doctorName);
++        if (doctorId == null ? !doctorName.isEmpty() : doctorId <= 0 || doctorName.isEmpty())
++            throw new IllegalArgumentException("Invalid doctor");
+         symptoms = clean(symptoms);
+         vitalSigns = clean(vitalSigns);
+         diagnosis = clean(diagnosis);
+         notes = clean(notes);
+         testsDone = clean(testsDone);
+         prescription = clean(prescription);
+-        if (symptoms.isEmpty() && diagnosis.isEmpty() && notes.isEmpty()) {
+-            throw new IllegalArgumentException("Enter symptoms, diagnosis or notes.");
+-        }
+-            if (doctorId <= 0) {
+-        throw new IllegalArgumentException(
+-            "Invalid doctor ID"
+-        );
++        if (symptoms.isEmpty() && diagnosis.isEmpty() && notes.isEmpty())
++            throw new IllegalArgumentException("Visit details required");
+     }
+-
+-        doctorName = clean(doctorName);
+-
+-        if (doctorName.isEmpty()) {
+-            throw new IllegalArgumentException(
+-                "Doctor name cannot be empty"
+-            );
+-        }
+-}
+-
+     private static String clean(String value) {
+         return value == null ? "" : value.replaceAll("\\R", " ").strip();
+     }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/security/PasswordHash.java ship/Hospital/src/hospital/security/PasswordHash.java
+--- latest/Hospital/src/hospital/security/PasswordHash.java	2026-12-13 20:10:20.000000000 +0200
++++ ship/Hospital/src/hospital/security/PasswordHash.java	2026-12-13 20:43:38.157313572 +0200
+@@ -14,7 +14,17 @@
+     private static final int KEY_LENGTH = 256;
+     private static final int SALT_LENGTH = 16;
+ 
+-    private PasswordHash() {
++    private final String encoded;
++
++    private PasswordHash(String encoded) { this.encoded = encoded; }
++    public String encode() { return encoded; }
++
++    public static PasswordHash decode(String value) {
++        String[] parts = value.split(":", -1);
++        if (parts.length != 2 || Base64.getDecoder().decode(parts[0]).length != SALT_LENGTH
++                || Base64.getDecoder().decode(parts[1]).length != KEY_LENGTH / 8)
++            throw new IllegalArgumentException("Invalid stored credential");
++        return new PasswordHash(value);
+     }
+ 
+     public static String hashPassword(String password) {
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/storage/Clinic.java ship/Hospital/src/hospital/storage/Clinic.java
+--- latest/Hospital/src/hospital/storage/Clinic.java	1970-01-01 02:00:00.000000000 +0200
++++ ship/Hospital/src/hospital/storage/Clinic.java	2026-12-13 20:54:56.983944231 +0200
+@@ -0,0 +1,166 @@
++package hospital.storage;
++
++import appointments.Appointment;
++
++import billing.*;
++
++import hospital.patients.Patient;
++import hospital.security.BillingProxy;
++import hospital.users.*;
++
++import pharmacy.model.MedicationOrder;
++import pharmacy.service.Pharmacy;
++
++import services.*;
++
++import java.io.*;
++import java.nio.file.*;
++import java.time.*;
++import java.util.*;
++
++public final class Clinic implements AutoCloseable {
++    private final SnapshotStore store;
++    private final HospitalDataLoader staff;
++    private long revision;
++    private final Operations state;
++    public final Repository<User> accounts;
++    public final Repository<Appointment> bookings;
++    public final UserService users;
++    public final PatientService patients;
++    public final AppointmentService appointments;
++    public final ReceptionService desk;
++    public final QueueService queue;
++    public final Pharmacy stock;
++    public final PharmacyService pharmacy;
++    public final ConsultationService visits;
++    public final BillingOperations billing;
++    public final DashboardService dashboard;
++    public final ReportService reports;
++
++    public static Clinic open(Path dir) throws IOException {
++        var store = new SnapshotStore(dir);
++        try {
++            store.restore();
++            return new Clinic(store);
++        } catch (IOException | RuntimeException ex) {
++            store.close();
++            throw ex;
++        }
++    }
++
++    private Clinic(SnapshotStore store) throws IOException {
++        this.store = store;
++        staff = new HospitalDataLoader(store.work);
++        var data = staff.load();
++        revision = data.revision();
++        accounts = new ListRepository<>(new ArrayList<>(data.users().values()));
++        users =
++                revision == 0
++                        ? new UserService(accounts)
++                        : new UserService(accounts, data.departments().values());
++        Path directory = store.work.resolve("patients");
++        var files = new PatientFile(directory);
++        Repository<Patient> people = new ListRepository<>(new ArrayList<>());
++        for (UUID id : files.ids()) people.save(files.load(id));
++        patients = new PatientService(people, directory);
++        state = Operations.read(store.work.resolve("operations.bin"));
++        bookings = new ListRepository<>(state.appointments);
++        appointments = new AppointmentService(bookings, patients, users);
++        queue = state.queue;
++        desk = new ReceptionService(patients, appointments, queue);
++        stock = new Pharmacy(store.work.resolve("inventory.csv").toString());
++        pharmacy = new PharmacyService(stock, state.orders, state.fills);
++        pharmacy.useCatalog(state.catalog);
++        billing = new BillingProxy(new BillingService(users, state.invoices), users);
++        reports = new ReportService(billing, bookings, pharmacy, users);
++        dashboard = new DashboardService(patients, queue, reports);
++        state.activity.reversed().forEach(dashboard::logActivity);
++        visits = new ConsultationService(patients, appointments, pharmacy, people, null);
++    }
++
++    public void initialize(String name, String username, String password) {
++        if (!accounts.findAll().isEmpty()) throw new IllegalStateException("Already configured.");
++        accounts.save(UserFactory.ADMINISTRATOR.createUser(1, name, username, password));
++    }
++
++    public List<Doctor> doctors() {
++        return accounts.findAll().stream()
++                .filter(Doctor.class::isInstance)
++                .map(Doctor.class::cast)
++                .toList();
++    }
++
++    public void start(Appointment a) {
++        if (!queue.isCalled(a.getAppointmentId()))
++            throw new IllegalStateException("Call the patient first.");
++        appointments.startConsultation(a.getAppointmentId());
++        queue.started(a.getAppointmentId());
++    }
++
++    public record Charge(String key, String patient, String description, double price) {}
++
++    public List<Charge> charges() {
++        var result = new ArrayList<Charge>();
++        for (Appointment a : state.appointments) {
++            String id = a.getAppointmentId();
++            if ("COMPLETED".equals(a.getStatus()) && !state.billed.containsKey(id)) {
++                var doc = users.findDoctorById(a.getDoctorId());
++                result.add(
++                        new Charge(
++                                id,
++                                a.getPatientId(),
++                                id + " • Dr. " + doc.getName(),
++                                state.fees.getOrDefault(
++                                        id, doc.getConsultationFee().doubleValue())));
++            }
++        }
++        for (var f : state.fills)
++            if (!state.billed.containsKey(f.id())) {
++                var order = (MedicationOrder) pharmacy.findPrescriptionById(f.orderId());
++                result.add(
++                        new Charge(
++                                f.id(),
++                                order.patientId,
++                                f.orderId() + " • " + f.quantities(),
++                                f.cost()));
++            }
++        return result;
++    }
++
++    public Invoice invoice(
++            String patient,
++            List<Charge> selected,
++            List<InvoiceItem> extras,
++            DiscountStrategy discount) {
++        patients.findPatientById(patient);
++        var lines = new ArrayList<>(extras);
++        var available = charges();
++        for (Charge c : selected) {
++            if (!c.patient.equals(patient) || !available.remove(c))
++                throw new IllegalArgumentException("Invalid or already invoiced charge.");
++            lines.add(new InvoiceItem(c.description, 1, c.price));
++        }
++        Invoice invoice = billing.generateInvoice(patient, lines, discount);
++        for (Charge c : selected) state.billed.put(c.key, invoice.getInvoiceId());
++        return invoice;
++    }
++
++    public void save(String message) throws IOException {
++        dashboard.logActivity(LocalTime.now().withSecond(0).withNano(0) + "   " + message);
++        state.activity = dashboard.getRecentActivities(20);
++        for (Appointment a : state.appointments)
++            if ("COMPLETED".equals(a.getStatus()))
++                state.fees.putIfAbsent(
++                        a.getAppointmentId(),
++                        users.findDoctorById(a.getDoctorId()).getConsultationFee().doubleValue());
++        stock.getAllBatches().forEach(b -> state.catalog.add(b.getMedicationName()));
++        stock.saveToFile();
++        revision = staff.save(revision, accounts.findAll(), users.getDepartments());
++        state.write(store.work.resolve("operations.bin"));
++        store.commit();
++    }
++
++    public void close() throws IOException {
++        store.close();
++    }
++}
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/storage/ListRepository.java ship/Hospital/src/hospital/storage/ListRepository.java
+--- latest/Hospital/src/hospital/storage/ListRepository.java	1970-01-01 02:00:00.000000000 +0200
++++ ship/Hospital/src/hospital/storage/ListRepository.java	2026-12-13 20:54:56.983944231 +0200
+@@ -0,0 +1,26 @@
++package hospital.storage;
++
++import services.Repository;
++
++import java.util.*;
++
++// Live identities within one session. The entire session is committed together.
++public final class ListRepository<T> implements Repository<T> {
++    private final List<T> data;
++
++    public ListRepository(List<T> data) {
++        this.data = data;
++    }
++
++    public synchronized List<T> findAll() {
++        return new ArrayList<>(data);
++    }
++
++    public synchronized void save(T value) {
++        data.add(Objects.requireNonNull(value));
++    }
++
++    public synchronized void update(T value) {
++        if (!data.contains(value)) throw new IllegalArgumentException("Unknown record.");
++    }
++}
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/storage/Operations.java ship/Hospital/src/hospital/storage/Operations.java
+--- latest/Hospital/src/hospital/storage/Operations.java	1970-01-01 02:00:00.000000000 +0200
++++ ship/Hospital/src/hospital/storage/Operations.java	2026-12-13 20:54:56.983944231 +0200
+@@ -0,0 +1,46 @@
++package hospital.storage;
++
++import appointments.Appointment;
++
++import billing.Invoice;
++
++import services.*;
++import services.contracts.Prescription;
++
++import java.io.*;
++import java.nio.file.*;
++import java.util.*;
++
++// Queue entries and appointments share one object stream to preserve identity.
++final class Operations implements Serializable {
++    private static final long serialVersionUID = 1L;
++    final List<Appointment> appointments = new ArrayList<>();
++    final QueueService queue = new QueueService();
++    final List<Invoice> invoices = new ArrayList<>();
++    final List<Prescription> orders = new ArrayList<>();
++    final List<PharmacyService.Fill> fills = new ArrayList<>();
++    final Map<String, String> billed = new HashMap<>();
++    final Map<String, Double> fees = new HashMap<>();
++    final Set<String> catalog = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
++    List<String> activity = List.of();
++
++    static Operations read(Path path) throws IOException {
++        if (Files.notExists(path)) return new Operations();
++        try (var in = new ObjectInputStream(Files.newInputStream(path))) {
++            in.setObjectInputFilter(
++                    ObjectInputFilter.Config.createFilter(
++                            "maxdepth=64;maxrefs=2000000;maxarray=1000000;java.base/java.lang.*;java.base/java.time.*;"
++                                + "java.base/java.util.*;billing.*;appointments.*;pharmacy.model.MedicationOrder*;"
++                                + "services.QueueService;services.PharmacyService$Fill;hospital.storage.Operations;!*"));
++            return (Operations) in.readObject();
++        } catch (ClassNotFoundException | ClassCastException ex) {
++            throw new IOException("Incompatible operations file", ex);
++        }
++    }
++
++    void write(Path path) throws IOException {
++        try (var out = new ObjectOutputStream(Files.newOutputStream(path))) {
++            out.writeObject(this);
++        }
++    }
++}
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/storage/SnapshotStore.java ship/Hospital/src/hospital/storage/SnapshotStore.java
+--- latest/Hospital/src/hospital/storage/SnapshotStore.java	1970-01-01 02:00:00.000000000 +0200
++++ ship/Hospital/src/hospital/storage/SnapshotStore.java	2026-12-13 20:54:56.983944231 +0200
+@@ -0,0 +1,84 @@
++package hospital.storage;
++
++import java.io.*;
++import java.nio.file.*;
++import java.util.*;
++import java.util.zip.*;
++
++// Isolate the existing file writers. Only a complete snapshot becomes visible.
++final class SnapshotStore implements AutoCloseable {
++    final Path work, file;
++    private String version;
++
++    SnapshotStore(Path directory) throws IOException {
++        Files.createDirectories(directory);
++        file = directory.resolve("clinic.zip");
++        work = Files.createTempDirectory(directory, "session-");
++    }
++
++    private String version() throws IOException {
++        if (Files.notExists(file)) return null;
++        try (var zip = new ZipFile(file.toFile())) {
++            if (zip.getComment() == null) throw new IOException("Missing snapshot version.");
++            return zip.getComment();
++        }
++    }
++
++    void restore() throws IOException {
++        AtomicFile.locked(
++                file,
++                () -> {
++                    version = version();
++                    if (version == null) return null;
++                    try (var in = new ZipInputStream(Files.newInputStream(file))) {
++                        ZipEntry entry;
++                        while ((entry = in.getNextEntry()) != null) {
++                            String key = entry.getName();
++                            if (!key.matches(
++                                    "hospital[.]zip|inventory[.]csv|operations[.]bin|patients/[0-9a-f-]{36}[.]txt"))
++                                throw new IOException("Unexpected snapshot entry.");
++                            Path target = work.resolve(key);
++                            Files.createDirectories(target.getParent());
++                            Files.copy(in, target);
++                        }
++                    }
++                    for (String key : List.of("hospital.zip", "inventory.csv", "operations.bin"))
++                        if (!Files.isRegularFile(work.resolve(key)))
++                            throw new IOException("Missing " + key);
++                    return null;
++                });
++    }
++
++    void commit() throws IOException {
++        String next = UUID.randomUUID().toString();
++        var bytes = new ByteArrayOutputStream();
++        try (var zip = new ZipOutputStream(bytes);
++                var paths = Files.walk(work)) {
++            zip.setComment(next);
++            for (Path path : paths.filter(Files::isRegularFile).toList()) {
++                String key = work.relativize(path).toString().replace(File.separatorChar, '/');
++                if (key.endsWith(".lock") || key.endsWith(".tmp")) continue;
++                zip.putNextEntry(new ZipEntry(key));
++                Files.copy(path, zip);
++                zip.closeEntry();
++            }
++        }
++        AtomicFile.locked(
++                file,
++                () -> {
++                    if (!Objects.equals(version, version()))
++                        throw new IOException("Another session saved changes. Reload and retry.");
++                    AtomicFile.replace(file, bytes.toByteArray());
++                    version = next;
++                    return null;
++                });
++    }
++
++    public void close() throws IOException {
++        if (Files.exists(work))
++            try (var paths = Files.walk(work)) {
++                for (var path : paths.sorted(Comparator.reverseOrder()).toList())
++                    Files.deleteIfExists(path);
++            }
++    }
++}
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/storage/UserFile.java ship/Hospital/src/hospital/storage/UserFile.java
+--- latest/Hospital/src/hospital/storage/UserFile.java	2026-12-13 20:13:38.000000000 +0200
++++ ship/Hospital/src/hospital/storage/UserFile.java	2026-12-13 20:43:38.113577929 +0200
+@@ -1,4 +1,5 @@
+ package hospital.storage;
++import hospital.security.PasswordHash;
+ 
+ import hospital.users.*;
+ import java.io.IOException;
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/users/Accountant.java ship/Hospital/src/hospital/users/Accountant.java
+--- latest/Hospital/src/hospital/users/Accountant.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/users/Accountant.java	2026-12-13 20:43:38.106130057 +0200
+@@ -1,7 +1,7 @@
+ package hospital.users;
+ 
+ public final class Accountant extends User {
+-    Accountant(int id, String name, String username, String password) {
++    Accountant(int id, String name, String username, hospital.security.PasswordHash password) {
+         super(id, name, username, password);
+     }
+ }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/users/Administrator.java ship/Hospital/src/hospital/users/Administrator.java
+--- latest/Hospital/src/hospital/users/Administrator.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/users/Administrator.java	2026-12-13 20:43:38.106352083 +0200
+@@ -1,7 +1,7 @@
+ package hospital.users;
+ 
+ public final class Administrator extends User {
+-    Administrator(int id, String name, String username, String password) {
++    Administrator(int id, String name, String username, hospital.security.PasswordHash password) {
+         super(id, name, username, password);
+     }
+ }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/users/Doctor.java ship/Hospital/src/hospital/users/Doctor.java
+--- latest/Hospital/src/hospital/users/Doctor.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/users/Doctor.java	2026-12-13 20:43:38.106398203 +0200
+@@ -19,7 +19,7 @@
+     private final WorkingSchedule schedule;
+ 
+     Doctor(int id, String name,
+-       String username, String password) {
++       String username, hospital.security.PasswordHash password) {
+ 
+         super(id, name, username, password);
+ 
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/users/Pharmacist.java ship/Hospital/src/hospital/users/Pharmacist.java
+--- latest/Hospital/src/hospital/users/Pharmacist.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/users/Pharmacist.java	2026-12-13 20:43:38.106508881 +0200
+@@ -1,7 +1,7 @@
+ package hospital.users;
+ 
+ public final class Pharmacist extends User {
+-    Pharmacist(int id, String name, String username, String password) {
++    Pharmacist(int id, String name, String username, hospital.security.PasswordHash password) {
+         super(id, name, username, password);
+     }
+ }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/users/Receptionist.java ship/Hospital/src/hospital/users/Receptionist.java
+--- latest/Hospital/src/hospital/users/Receptionist.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/users/Receptionist.java	2026-12-13 20:43:38.106536773 +0200
+@@ -1,7 +1,7 @@
+ package hospital.users;
+ 
+ public final class Receptionist extends User {
+-    Receptionist(int id, String name, String username, String password) {
++    Receptionist(int id, String name, String username, hospital.security.PasswordHash password) {
+         super(id, name, username, password);
+     }
+ }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/users/User.java ship/Hospital/src/hospital/users/User.java
+--- latest/Hospital/src/hospital/users/User.java	2026-12-13 20:10:53.000000000 +0200
++++ ship/Hospital/src/hospital/users/User.java	2026-12-13 20:47:22.952601039 +0200
+@@ -6,19 +6,19 @@
+ 
+     private final int id;
+ 
+-    private final String name;
++    private String name;
+ 
+-    private final String username;
++    private String username;
+ 
+-    private final String passwordHash;
++    private String passwordHash;
+ 
+     protected User(int id, String name,
+-                   String username, String password) {
++                   String username, hospital.security.PasswordHash password) {
+ 
+         if (id <= 0 ||
+                 name == null || name.isBlank() ||
+                 username == null || username.isBlank() ||
+-                password == null || password.isBlank()) {
++                password == null) {
+ 
+             throw new IllegalArgumentException(
+                     "Enter a positive ID and all user fields."
+@@ -32,9 +32,18 @@
+         this.username = username.strip();
+ 
+         this.passwordHash =
+-                PasswordHash.hashPassword(password);
++                password.encode();
+     }
+ 
++    public void revise(String name, String username, String newPassword) {
++        if (name.isBlank() || username.isBlank()) throw new IllegalArgumentException("Name and username required.");
++        if (!newPassword.isEmpty()) passwordHash = PasswordHash.hashPassword(newPassword);
++        this.name = name.strip();
++        this.username = username.strip();
++    }
++
++    public String encodedPassword() { return passwordHash; }
++
+     public int getId() {
+         return id;
+     }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/hospital/users/UserFactory.java ship/Hospital/src/hospital/users/UserFactory.java
+--- latest/Hospital/src/hospital/users/UserFactory.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/hospital/users/UserFactory.java	2026-12-13 20:43:38.116024192 +0200
+@@ -1,37 +1,51 @@
+ package hospital.users;
++import hospital.security.PasswordHash;
+ 
+ // Each enum constant overrides the factory method for one type of user.
+ public enum UserFactory {
+     ADMINISTRATOR {
+         @Override
+-        public User createUser(int id, String name, String username, String password) {
++        public User restoreUser(int id, String name, String username, PasswordHash password) {
+             return new Administrator(id, name, username, password);
+         }
+     },
+     RECEPTIONIST {
+         @Override
+-        public User createUser(int id, String name, String username, String password) {
++        public User restoreUser(int id, String name, String username, PasswordHash password) {
+             return new Receptionist(id, name, username, password);
+         }
+     },
+     DOCTOR {
+         @Override
+-        public User createUser(int id, String name, String username, String password) {
++        public User restoreUser(int id, String name, String username, PasswordHash password) {
+             return new Doctor(id, name, username, password);
+         }
+     },
+     PHARMACIST {
+         @Override
+-        public User createUser(int id, String name, String username, String password) {
++        public User restoreUser(int id, String name, String username, PasswordHash password) {
+             return new Pharmacist(id, name, username, password);
+         }
+     },
+     ACCOUNTANT {
+         @Override
+-        public User createUser(int id, String name, String username, String password) {
++        public User restoreUser(int id, String name, String username, PasswordHash password) {
+             return new Accountant(id, name, username, password);
+         }
+     };
+ 
+-    public abstract User createUser(int id, String name, String username, String password);
++    public User createUser(int id, String name, String username, String password) {
++        return restoreUser(id, name, username, PasswordHash.decode(PasswordHash.hashPassword(password)));
++    }
++
++    public static UserFactory roleOf(User user) {
++        if (user instanceof Doctor) return DOCTOR;
++        if (user instanceof Receptionist) return RECEPTIONIST;
++        if (user instanceof Administrator) return ADMINISTRATOR;
++        if (user instanceof Pharmacist) return PHARMACIST;
++        if (user instanceof Accountant) return ACCOUNTANT;
++        throw new IllegalArgumentException("Unknown role");
++    }
++
++    public abstract User restoreUser(int id, String name, String username, PasswordHash password);
+ }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/pharmacy/model/MedicationOrder.java ship/Hospital/src/pharmacy/model/MedicationOrder.java
+--- latest/Hospital/src/pharmacy/model/MedicationOrder.java	1970-01-01 02:00:00.000000000 +0200
++++ ship/Hospital/src/pharmacy/model/MedicationOrder.java	2026-12-13 20:54:56.983944231 +0200
+@@ -0,0 +1,90 @@
++package pharmacy.model;
++
++import appointments.Appointment;
++
++import services.contracts.*;
++
++import java.io.Serializable;
++import java.util.*;
++
++public final class MedicationOrder implements Prescription, Serializable {
++    private static final long serialVersionUID = 1L;
++
++    public record Line(
++            String medicine,
++            int quantity,
++            String dose,
++            String frequency,
++            String duration,
++            String instructions)
++            implements PrescriptionItem, Serializable {
++        public Line {
++            medicine = medicine.strip();
++            if (medicine.contains(",") || medicine.contains("\n") || medicine.contains("\r"))
++                throw new IllegalArgumentException(
++                        "Use a medicine name without commas or line breaks.");
++            if (quantity < 1
++                    || medicine.isEmpty()
++                    || dose.isBlank()
++                    || frequency.isBlank()
++                    || duration.isBlank())
++                throw new IllegalArgumentException(
++                        "Enter medicine, units, dose, frequency and duration.");
++        }
++
++        public String getMedicineName() {
++            return medicine;
++        }
++
++        public int getQuantity() {
++            return quantity;
++        }
++
++        public String toString() {
++            return medicine
++                    + " × "
++                    + quantity
++                    + " • "
++                    + dose
++                    + ", "
++                    + frequency
++                    + ", "
++                    + duration
++                    + (instructions.isBlank() ? "" : " — " + instructions);
++        }
++    }
++
++    public final String patientId, doctorId, appointmentId;
++    private final List<Line> lines;
++    private String status = "PENDING";
++
++    public MedicationOrder(Appointment appointment, List<Line> lines) {
++        patientId = appointment.getPatientId();
++        doctorId = appointment.getDoctorId();
++        appointmentId = appointment.getAppointmentId();
++        this.lines = List.copyOf(lines);
++        if (lines.isEmpty()) throw new IllegalArgumentException("An order needs medication.");
++    }
++
++    public List<Line> getItems() {
++        return lines;
++    }
++
++    public String getStatus() {
++        return status;
++    }
++
++    public void setStatus(String status) {
++        this.status = status;
++    }
++
++    public String getPrescriptionId() {
++        return "RX-" + appointmentId;
++    }
++
++    public String asText() {
++        return getPrescriptionId()
++                + "  "
++                + String.join(" | ", lines.stream().map(Line::toString).toList());
++    }
++}
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/BillingService.java ship/Hospital/src/services/BillingService.java
+--- latest/Hospital/src/services/BillingService.java	2026-12-13 20:12:36.000000000 +0200
++++ ship/Hospital/src/services/BillingService.java	2026-12-13 20:44:23.362822222 +0200
+@@ -21,6 +21,15 @@
+         this.invoiceCounter = 100;
+     }
+ 
++    public BillingService(UserService users, List<Invoice> saved) {
++        this(users);
++        invoices = saved;
++        for (Invoice invoice : saved) {
++            String id = invoice.getInvoiceId();
++            invoiceCounter = Math.max(invoiceCounter, Integer.parseInt(id.substring(id.lastIndexOf('-') + 1)) + 1);
++        }
++    }
++
+     public Invoice generateVisitInvoice(String patientId, String doctorId,
+                                         double medicationCharges, double extraTestCharges,
+                                         DiscountStrategy discountStrategy) {
+@@ -46,7 +55,7 @@
+             throw new IllegalArgumentException("Invoice must contain at least one billable item.");
+         }
+ 
+-        String invoiceId = String.format("INV-2026-%04d", invoiceCounter++);
++        String invoiceId = String.format(java.util.Locale.ROOT, "INV-%d-%04d", java.time.Year.now().getValue(), invoiceCounter++);
+         Invoice invoice = new Invoice(invoiceId, patientId, LocalDateTime.now());
+         for (int i = 0; i < items.size(); i++) {
+             invoice.addItem(items.get(i));
+@@ -61,7 +70,7 @@
+             throw new IllegalArgumentException("Invoice must contain at least one billable item.");
+         }
+ 
+-        String invoiceId = String.format("INV-2026-%04d", invoiceCounter++);
++        String invoiceId = String.format(java.util.Locale.ROOT, "INV-%d-%04d", java.time.Year.now().getValue(), invoiceCounter++);
+         Invoice invoice = new Invoice(invoiceId, patientId, LocalDateTime.now());
+         for (int i = 0; i < items.size(); i++) {
+             invoice.addItem(items.get(i));
+@@ -83,7 +92,7 @@
+             throw new IllegalArgumentException("Payment exceeds remaining balance of EGP " + invoice.getRemainingBalance());
+         }
+ 
+-        Payment payment = new Payment("PAY-" + System.currentTimeMillis(), amount, method, LocalDateTime.now());
++        Payment payment = new Payment("PAY-" + java.util.UUID.randomUUID(), amount, method, LocalDateTime.now());
+         invoice.addPayment(payment);
+         return payment;
+     }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/ConsultationService.java ship/Hospital/src/services/ConsultationService.java
+--- latest/Hospital/src/services/ConsultationService.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/services/ConsultationService.java	2026-12-13 20:53:59.283778809 +0200
+@@ -43,6 +43,14 @@
+             throw new IllegalArgumentException("Diagnosis is required before completing a consultation.");
+         }
+ 
++        if (prescription instanceof pharmacy.model.MedicationOrder order &&
++                (!order.appointmentId.equals(apt.getAppointmentId()) || !order.patientId.equals(apt.getPatientId())
++                        || !order.doctorId.equals(apt.getDoctorId())))
++            throw new IllegalArgumentException("Prescription belongs to a different consultation.");
++        if (prescription != null) {
++            if (pharmacyService == null) throw new IllegalStateException("Pharmacy is unavailable.");
++            pharmacyService.validatePrescription(prescription);
++        }
+         Patient patient = patientService.findPatientById(apt.getPatientId());
+         Doctor doctor = appointmentService.doctorFor(apt);
+         Visit visit = new Visit(
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/Demo.java ship/Hospital/src/services/Demo.java
+--- latest/Hospital/src/services/Demo.java	1970-01-01 02:00:00.000000000 +0200
++++ ship/Hospital/src/services/Demo.java	2026-12-13 20:54:56.983944231 +0200
+@@ -0,0 +1,129 @@
++package services;
++
++import billing.NoDiscountStrategy;
++
++import hospital.departments.Department;
++import hospital.schedules.*;
++import hospital.storage.Clinic;
++
++import pharmacy.model.MedicationOrder;
++
++import java.math.BigDecimal;
++import java.time.*;
++import java.util.List;
++
++// Synthetic records for the isolated demonstration workspace.
++public final class Demo {
++    public static void seed(Clinic c) throws Exception {
++        c.initialize("Salma Hassan", "admin", "demo");
++        var u = c.users;
++        u.login("admin", "demo");
++        u.registerUser("RECEPTIONIST", 2, "Omar Ali", "desk", "demo");
++        u.registerUser("PHARMACIST", 3, "Yara Salem", "pharmacy", "demo");
++        u.registerUser("ACCOUNTANT", 4, "Malek Sami", "billing", "demo");
++        var cardio = (Department) u.getDepartments().get(0);
++        u.addSpecialty(cardio, "Cardiac imaging");
++        var shifts = new WorkingSchedule();
++        for (var day : DayOfWeek.values())
++            shifts.addShift(new WorkingShift(day, LocalTime.of(9, 0), LocalTime.of(17, 0)));
++        u.addDoctor(
++                5,
++                "Mona Adel",
++                "doctor",
++                "demo",
++                u.getDepartments().getLast(),
++                "Imaging",
++                shifts,
++                30,
++                new BigDecimal("350"));
++        u.addDoctor(
++                6,
++                "Karim Fathy",
++                "karim",
++                "demo",
++                u.getDepartments().get(1),
++                "Pediatrics",
++                shifts,
++                30,
++                new BigDecimal("250"));
++        u.activateDoctor("5");
++        u.activateDoctor("6");
++        LocalDate today = LocalDate.now();
++        c.stock.addBatch("Sample A", 10, 2, today.plusDays(12), 20);
++        c.stock.addBatch("Sample A", 12, 1, today.plusDays(60), 20);
++        c.stock.addBatch("Sample B", 15, 32, today.plusDays(90), 20);
++        c.stock.addBatch("Sample C", 25, 16, today.plusDays(120), 20);
++        String[] names = {
++            "Laila Magdy",
++            "Hana Adel",
++            "Adam Mostafa",
++            "Rana Said",
++            "Tarek Sami",
++            "Habiba Ali",
++            "Youssef Amin",
++            "Aya Nabil"
++        };
++        for (int i = 0; i < names.length; i++) {
++            var patient =
++                    c.desk.registerPatient(
++                            names[i],
++                            "0100000000" + i,
++                            "Alexandria",
++                            today.minusYears(20 + i),
++                            "Family contact");
++            var id = patient.getId().toString();
++            var a =
++                    c.desk.bookAppointment(
++                            id, i < 5 ? "5" : "6", today.atTime(9 + i / 2, i % 2 * 30));
++            if (i == 7) c.desk.cancelAppointment(a.getAppointmentId());
++            if (i < 3 || i == 5) c.desk.checkInPatient(a.getAppointmentId(), i == 2);
++            if (i == 0) {
++                c.start(c.queue.callNextPatient("5"));
++                var order =
++                        new MedicationOrder(
++                                a,
++                                List.of(
++                                        new MedicationOrder.Line(
++                                                "Sample A",
++                                                2,
++                                                "Test dose",
++                                                "Example",
++                                                "Test period",
++                                                "Demo only"),
++                                        new MedicationOrder.Line(
++                                                "sample a",
++                                                3,
++                                                "Test dose",
++                                                "Example",
++                                                "Test period",
++                                                "Demo only"),
++                                        new MedicationOrder.Line(
++                                                "Sample B",
++                                                1,
++                                                "Test dose",
++                                                "Example",
++                                                "Test period",
++                                                "Demo only")));
++                c.visits.completeConsultation(
++                        a.getAppointmentId(),
++                        "Demo",
++                        "Demo",
++                        "Example assessment",
++                        "Training record",
++                        List.of(),
++                        order);
++                u.login("billing", "demo");
++                var invoice = c.invoice(id, c.charges(), List.of(), new NoDiscountStrategy());
++                c.billing.recordPayment(invoice.getInvoiceId(), 150, "Cash");
++            }
++            for (int day = 1; day <= 6; day++)
++                if (i < (day * 3) % 7 + 1)
++                    c.desk.bookAppointment(id, "5", today.plusDays(day).atTime(9 + i, 0));
++        }
++        u.logout();
++        c.dashboard.logActivity("Payment recorded   •   EGP 150");
++        c.dashboard.logActivity("Prescription sent to pharmacy");
++        c.dashboard.logActivity("New patients checked in");
++        c.save("Demo clinic ready");
++    }
++}
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/PharmacyService.java ship/Hospital/src/services/PharmacyService.java
+--- latest/Hospital/src/services/PharmacyService.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/services/PharmacyService.java	2026-12-13 20:53:59.285075632 +0200
+@@ -13,6 +13,9 @@
+ 
+ public class PharmacyService {
+     private Pharmacy pharmacy;
++    private java.util.Set<String> catalog = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
++    public void useCatalog(java.util.Set<String> names) { catalog = names; }
++    public java.util.Set<String> catalog() { return java.util.Set.copyOf(catalog); }
+     private List<Prescription> prescriptions;
+ 
+     public PharmacyService(Pharmacy pharmacy) {
+@@ -20,12 +23,52 @@
+         this.prescriptions = new ArrayList<>();
+     }
+ 
++    public record Fill(String id, String orderId, java.time.LocalDateTime time,
++                       Map<String,Integer> quantities, double cost) implements java.io.Serializable {}
++    private List<Fill> fills = new ArrayList<>();
++
++    public PharmacyService(Pharmacy stock, List<Prescription> orders, List<Fill> events) {
++        this(stock);
++        prescriptions = orders;
++        fills = events;
++    }
++
++    public List<Fill> fills() { return List.copyOf(fills); }
++    public List<Prescription> orders() { return List.copyOf(prescriptions); }
++
++    private boolean open(Prescription order) {
++        return "PENDING".equalsIgnoreCase(order.getStatus()) ||
++                "PARTIALLY_DISPENSED".equalsIgnoreCase(order.getStatus());
++    }
++
++    // Allocate previous fills to repeated lines in original prescribing order.
++    public synchronized List<Integer> remaining(Prescription order) {
++        Map<String,Integer> supplied = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
++        for (Fill fill : fills) if (fill.orderId().equals(order.getPrescriptionId()))
++            fill.quantities().forEach((key, units) -> supplied.merge(key, units, Math::addExact));
++        List<Integer> result = new ArrayList<>();
++        for (PrescriptionItem line : order.getItems()) {
++            String key = line.getMedicineName().trim();
++            int units = supplied.getOrDefault(key, 0);
++            result.add(Math.max(0, line.getQuantity() - units));
++            supplied.put(key, Math.max(0, units - line.getQuantity()));
++        }
++        return result;
++    }
++
+     public boolean addBatch(MedicationBatch batch) throws IOException {
+-        return pharmacy.addBatch(batch.getMedicationName(), batch.getPrice(),
++        boolean saved = pharmacy.addBatch(batch.getMedicationName(), batch.getPrice(),
+                 batch.getCount(), batch.getExpirationDate(), batch.getTemperature());
++        if (saved) catalog.add(batch.getMedicationName().strip());
++        return saved;
+     }
+ 
+     public synchronized void submitPrescription(Prescription prescription) {
++        validatePrescription(prescription);
++        prescriptions.add(prescription);
++    }
++
++    synchronized void validatePrescription(Prescription prescription) {
+         if (prescription == null) {
+             throw new IllegalArgumentException("Prescription cannot be null.");
+         }
+@@ -34,13 +77,20 @@
+         for (Prescription existing : prescriptions)
+             if (existing.getPrescriptionId().equalsIgnoreCase(id))
+                 throw new IllegalArgumentException("Duplicate prescription ID.");
+-        prescriptions.add(prescription);
++        if (prescription.getItems() == null || prescription.getItems().isEmpty())
++            throw new IllegalArgumentException("Empty prescription");
++        Map<String,Integer> requested = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
++        for (PrescriptionItem item : prescription.getItems()) {
++            if (item == null || item.getMedicineName() == null || item.getMedicineName().isBlank()
++                    || item.getQuantity() < 1) throw new IllegalArgumentException("Invalid prescription item.");
++            requested.merge(item.getMedicineName().strip(), item.getQuantity(), Math::addExact);
++        }
+     }
+ 
+     public synchronized List<Prescription> getPendingPrescriptions() {
+         List<Prescription> pending = new ArrayList<>();
+         for (int i = 0; i < prescriptions.size(); i++) {
+-            if ("PENDING".equalsIgnoreCase(prescriptions.get(i).getStatus())) {
++            if (open(prescriptions.get(i))) {
+                 pending.add(prescriptions.get(i));
+             }
+         }
+@@ -50,22 +100,26 @@
+     public synchronized double dispensePrescription(String prescriptionId, boolean allowPartial) throws IOException {
+         synchronized (pharmacy) {
+             Prescription rx = findPrescriptionById(prescriptionId);
+-            if (!"PENDING".equalsIgnoreCase(rx.getStatus()))
++            if (!open(rx))
+                 throw new IllegalStateException("Prescription has already been processed.");
+ 
+             // Check the total for each medicine before touching any batch.
+             Map<String, Integer> totals = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+             if (rx.getItems() == null || rx.getItems().isEmpty())
+                 throw new IllegalArgumentException("A prescription needs items.");
++            List<Integer> outstanding = remaining(rx);
++            int index = 0;
+             for (PrescriptionItem item : rx.getItems()) {
++                int needed = outstanding.get(index++);
++                if (needed == 0) continue;
+                 if (item == null || item.getMedicineName() == null ||
+                         item.getMedicineName().isBlank() || item.getQuantity() <= 0)
+                     throw new IllegalArgumentException("Invalid prescription item.");
+                 String name = item.getMedicineName().trim();
+                 int previous = totals.getOrDefault(name, 0);
+-                if (item.getQuantity() > Integer.MAX_VALUE - previous)
++                if (needed > Integer.MAX_VALUE - previous)
+                     throw new IllegalArgumentException("Quantity overflow.");
+-                totals.put(name, previous + item.getQuantity());
++                totals.put(name, previous + needed);
+             }
+             boolean complete = true;
+             for (var entry : totals.entrySet()) {
+@@ -78,12 +132,13 @@
+                 }
+             }
+             if (totals.values().stream().noneMatch(q -> q > 0)) {
+-                rx.setStatus("REJECTED");
+                 throw new IllegalStateException("None of the prescribed medications are available in stock.");
+             }
+ 
+             totals.values().removeIf(quantity -> quantity == 0);
+             double cost = pharmacy.removeUnits(totals);
++            fills.add(new Fill(java.util.UUID.randomUUID().toString(), rx.getPrescriptionId(),
++                    java.time.LocalDateTime.now(), Map.copyOf(totals), cost));
+             rx.setStatus(complete ? "DISPENSED" : "PARTIALLY_DISPENSED");
+             return cost;
+         }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/QueueService.java ship/Hospital/src/services/QueueService.java
+--- latest/Hospital/src/services/QueueService.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/services/QueueService.java	2026-12-13 20:44:23.361813687 +0200
+@@ -7,10 +7,18 @@
+ import java.util.List;
+ import java.util.Map;
+ 
+-public class QueueService {
++public class QueueService implements java.io.Serializable {
++    private static final long serialVersionUID = 1L;
++    private void readObject(java.io.ObjectInputStream in) throws java.io.IOException, ClassNotFoundException {
++        in.defaultReadObject();
++        observers = new ArrayList<>();
++    }
++    public boolean isCalled(String id) { return called.contains(id); }
++    public boolean isUrgent(String id) { return urgent.contains(id); }
++    public void started(String id) { called.remove(id); }
+     private Map<String, LinkedList<Appointment>> doctorQueues;
+     private Map<String, String> appointmentTokens;
+-    private List<QueueObserver> observers;
++    private transient List<QueueObserver> observers;
+     private int tokenCounter;
+     private final java.util.Set<String> urgent = new java.util.HashSet<>();
+     private final java.util.Set<String> called = new java.util.HashSet<>();
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/ReportService.java ship/Hospital/src/services/ReportService.java
+--- latest/Hospital/src/services/ReportService.java	2026-12-13 20:26:36.000000000 +0200
++++ ship/Hospital/src/services/ReportService.java	2026-12-13 20:45:37.458139818 +0200
+@@ -96,6 +96,7 @@
+     public Map<String, Integer> getLowStockReport(int threshold) {
+         if (threshold < 0) throw new IllegalArgumentException("Negative threshold.");
+         Map<String, Integer> totals = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
++        for (String name : pharmacy.catalog()) totals.put(name, 0);
+         for (MedicationBatch batch : pharmacy.getAllBatches()) {
+             int usable = batch.isExpired() ? 0 : batch.getCount();
+             totals.merge(batch.getMedicationName(), usable, Integer::sum);
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/Repository.java ship/Hospital/src/services/Repository.java
+--- latest/Hospital/src/services/Repository.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/services/Repository.java	2026-12-13 20:53:59.285284934 +0200
+@@ -2,7 +2,7 @@
+ 
+ import java.util.List;
+ 
+-// Contract for the team's future repositories. No storage implementation here.
++// Session repository contract. ListRepository preserves shared object identities.
+ public interface Repository<T> {
+     List<T> findAll();
+     void save(T value);
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/UserService.java ship/Hospital/src/services/UserService.java
+--- latest/Hospital/src/services/UserService.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/services/UserService.java	2026-12-13 20:47:22.952730123 +0200
+@@ -24,6 +24,21 @@
+         seedDefaultDepartments();
+     }
+ 
++    public UserService(Repository<User> repository, java.util.Collection<DepartmentComponent> saved) {
++        userRepository = repository;
++        departments = new ArrayList<>(saved);
++    }
++
++    public void addSpecialty(Department parent, String name) {
++        requireAdmin();
++        if (!departments.contains(parent) || name.isBlank() ||
++                departments.stream().anyMatch(d -> d.getName().equalsIgnoreCase(name.strip())))
++            throw new IllegalArgumentException("Choose a parent and a unique specialty name.");
++        var child = new hospital.departments.SubDepartment(name.strip());
++        parent.addSubDepartment(child);
++        departments.add(child);
++    }
++
+     private void seedDefaultDepartments() {
+         departments.add(new Department("Cardiology"));
+         departments.add(new Department("Pediatrics"));
+@@ -50,6 +65,23 @@
+         throw new IllegalArgumentException("Invalid username or password.");
+     }
+ 
++    public void edit(User user, String name, String username, String password) {
++        requireAdmin();
++        User other = findUserByUsername(username.strip());
++        if (other != null && user != other) throw new IllegalArgumentException("Username already taken.");
++        user.revise(name,username,password);
++        userRepository.update(user);
++    }
++
++    public void resume(UserService previous) {
++        User old = previous.getCurrentUser();
++        if (old == null) return;
++        User match = findUserByUsername(old.getUsername());
++        if (match != null && old.getId() == match.getId() && old.getClass() == match.getClass()
++                && old.encodedPassword().equals(match.encodedPassword())
++                && (!(match instanceof Doctor d) || d.isActive())) currentUser = match;
++    }
++
+     public void logout() {
+         this.currentUser = null;
+     }
+diff -ruN --strip-trailing-cr '--exclude=gui' latest/Hospital/src/services/contracts/Prescription.java ship/Hospital/src/services/contracts/Prescription.java
+--- latest/Hospital/src/services/contracts/Prescription.java	2026-12-13 19:22:03.000000000 +0200
++++ ship/Hospital/src/services/contracts/Prescription.java	2026-12-13 20:53:59.285381258 +0200
+@@ -2,7 +2,7 @@
+ 
+ import java.util.List;
+ 
+-// The inventory ZIP contains batches only. A future prescription implements this view.
++// Shared prescription contract for consultations and the dispensary.
+ public interface Prescription {
+     String getPrescriptionId();
+     String getStatus();

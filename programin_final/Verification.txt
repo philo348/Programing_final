@@ -1,0 +1,40 @@
+PASS registration, booking, department traversal, schedule, queue, consultation, patient reload
+PASS mixed batch pricing, stock reload, rejection, partial dispensing, invoices and payments
+PASS anonymous, stale and non-admin sessions, duplicate identities and patient edits
+PASS aligned bookings, rescheduling, priority order, requeue, cancellation and no-show
+PASS repeated prescription lines, simulated multi-item save failure and retry
+PASS invalid monetary values, discount after payment and zero-balance status
+PASS two concurrent requests for one slot in a shared repository
+PASS department booking propagates repository failures
+PASS snapshot, session conflict, role login, FEFO, repeated lines, refill and billing
+Dec 13, 2026 8:55:52 PM com.sun.javafx.application.PlatformImpl startup
+WARNING: Unsupported JavaFX configuration: classes were loaded from 'unnamed module @2328c243'
+PASS Setup
+PASS Demo
+PASS admin-Overview
+PASS admin-Staff
+PASS admin-Departments
+PASS admin-Workinghours
+PASS admin-Schedule
+PASS admin-Reports
+PASS StaffForm
+PASS desk-Patients
+PASS desk-Schedule
+PASS desk-Waitingroom
+PASS Book
+PASS doctor-Waitingroom
+PASS doctor-Schedule
+PASS doctor-Consultations
+PASS Consult
+PASS pharmacy-Prescriptions
+PASS pharmacy-Inventory
+PASS pharmacy-Dispensinglog
+PASS Fill
+PASS billing-Invoices
+PASS billing-Unbilledcharges
+PASS billing-Payments
+PASS billing-Revenue
+PASS CreateInvoice
+Dec 13, 2026 8:55:59 PM com.sun.javafx.application.PlatformImpl startup
+WARNING: Unsupported JavaFX configuration: classes were loaded from 'unnamed module @2328c243'
+PASS JavaFX partial fill, full payment, slot booking and consultation via dialog buttons with reload
