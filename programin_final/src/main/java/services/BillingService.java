@@ -1,9 +1,9 @@
-
 package services;
 
-
+import billing.DiscountStrategy;
 import billing.Invoice;
 import billing.InvoiceItem;
+import billing.NoDiscountStrategy;
 import billing.Payment;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -23,7 +23,7 @@ public class BillingService {
 
     public Invoice generateVisitInvoice(String patientId, String doctorId,
                                         double medicationCharges, double extraTestCharges,
-                                        double discountAmount) {
+                                        DiscountStrategy discountStrategy) {
         Doctor doctor = userService.findDoctorById(doctorId);
         List<InvoiceItem> items = new ArrayList<>();
         items.add(new InvoiceItem("Consultation Fee - Dr. " + doctor.getName(), 1, doctor.getConsultationFee()));
@@ -35,15 +35,12 @@ public class BillingService {
             items.add(new InvoiceItem("Dispensed Medication", 1, medicationCharges));
         }
 
-        return generateInvoice(patientId, items, discountAmount);
+        return generateInvoice(patientId, items, discountStrategy);
     }
 
     public Invoice generateInvoice(String patientId, List<InvoiceItem> items, double discountAmount) {
         if (items == null || items.isEmpty()) {
             throw new IllegalArgumentException("Invoice must contain at least one billable item.");
-        }
-        if (discountAmount < 0) {
-            throw new IllegalArgumentException("Discount cannot be negative.");
         }
 
         String invoiceId = String.format("INV-2026-%04d", invoiceCounter++);
@@ -52,6 +49,21 @@ public class BillingService {
             invoice.addItem(items.get(i));
         }
         invoice.setDiscount(discountAmount);
+        invoices.add(invoice);
+        return invoice;
+    }
+
+    public Invoice generateInvoice(String patientId, List<InvoiceItem> items, DiscountStrategy discountStrategy) {
+        if (items == null || items.isEmpty()) {
+            throw new IllegalArgumentException("Invoice must contain at least one billable item.");
+        }
+
+        String invoiceId = String.format("INV-2026-%04d", invoiceCounter++);
+        Invoice invoice = new Invoice(invoiceId, patientId, LocalDateTime.now());
+        for (int i = 0; i < items.size(); i++) {
+            invoice.addItem(items.get(i));
+        }
+        invoice.setDiscountStrategy(discountStrategy != null ? discountStrategy : new NoDiscountStrategy());
         invoices.add(invoice);
         return invoice;
     }
