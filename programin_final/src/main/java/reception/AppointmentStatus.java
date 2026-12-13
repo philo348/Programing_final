@@ -8,4 +8,6 @@ public interface AppointmentStatus extends Serializable {
     void checkIn(Appointment appointment);
     void complete(Appointment appointment);
     void cancel(Appointment appointment);
+    void startConsultation(Appointment appointment);
+    void markNoShow(Appointment appointment);
 }

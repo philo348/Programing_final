@@ -27,4 +27,14 @@ public class CancelledState implements AppointmentStatus, Serializable {
     public void cancel(Appointment appointment) {
         throw new IllegalStateException("Appointment is already cancelled.");
     }
+    
+    @Override
+    public void markNoShow(Appointment appointment) {
+        throw new IllegalStateException("Appointment is already cancelled.");
+    }
+    
+    @Override
+    public void startConsultation(Appointment appointment) {
+        throw new IllegalStateException("Appointment is already cancelled.");
+    }
 }

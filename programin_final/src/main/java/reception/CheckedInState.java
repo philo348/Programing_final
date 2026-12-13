@@ -18,6 +18,11 @@ public class CheckedInState implements AppointmentStatus, Serializable {
     public void checkIn(Appointment appointment) {
         throw new IllegalStateException("Patient is already checked in.");
     }
+    
+    @Override
+    public void startConsultation(Appointment appointment) {
+        appointment.setState(new InProgressState());
+    }
 
     @Override
     public void complete(Appointment appointment) {
@@ -27,5 +32,10 @@ public class CheckedInState implements AppointmentStatus, Serializable {
     @Override
     public void cancel(Appointment appointment) {
         appointment.setState(new CancelledState());
+    }
+    
+    @Override
+    public void markNoShow(Appointment appointment) {
+        throw new IllegalStateException("Cannot mark an already checked-in patient as NO_SHOW.");
     }
 }

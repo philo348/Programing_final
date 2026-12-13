@@ -28,4 +28,14 @@ public class CompletedState implements AppointmentStatus, Serializable {
     public void cancel(Appointment appointment) {
         throw new IllegalStateException("Cannot cancel a completed appointment.");
     }
+    
+    @Override
+    public void markNoShow(Appointment appointment) {
+        throw new IllegalStateException("Appointment is already completed.");
+    }
+    
+    @Override
+    public void startConsultation(Appointment appointment) {
+        throw new IllegalStateException("Appointment is already completed.");
+    }
 }

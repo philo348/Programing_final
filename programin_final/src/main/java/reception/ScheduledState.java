@@ -10,12 +10,17 @@ public class ScheduledState implements AppointmentStatus, Serializable {
 
     @Override
     public String getStatusName() {
-        return "SCHEDULED";
+        return "BOOKED";
     }
 
     @Override
     public void checkIn(Appointment appointment) {
         appointment.setState(new CheckedInState());
+    }
+    
+    @Override
+    public void startConsultation(Appointment appointment) {
+        throw new IllegalStateException("Patient must check in before starting consultation.");
     }
 
     @Override
@@ -26,5 +31,10 @@ public class ScheduledState implements AppointmentStatus, Serializable {
     @Override
     public void cancel(Appointment appointment) {
         appointment.setState(new CancelledState());
+    }
+    
+    @Override
+    public void markNoShow(Appointment appointment) {
+        appointment.setState(new NoShowState());
     }
 }

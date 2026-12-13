@@ -29,12 +29,16 @@ public class Appointment implements Serializable {
     }
 
     public void reschedule(LocalDateTime newDateTime) {
-        if (!"SCHEDULED".equals(state.getStatusName())) {
-            throw new IllegalStateException("Only scheduled appointments can be rescheduled.");
+        if (!"BOOKED".equals(state.getStatusName())) {
+            throw new IllegalStateException("Only BOOKED appointments can be rescheduled.");
         }
         this.dateTime = newDateTime;
     }
-
+    
+    public void markNoShow() { state.markNoShow(this); }
+    
+    public void startConsultation() { state.startConsultation(this); }
+    
     public void checkIn() {
         state.checkIn(this);
     }
